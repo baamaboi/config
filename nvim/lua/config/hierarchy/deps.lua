@@ -323,7 +323,7 @@ end
 ---@class hier.Settings
 ---@field scope integer hierarchy picker depth
 ---@field symbols integer symbol search depth (2..5; depth 1 is the file scope)
----@field refs integer references search depth
+---@field refs integer references / implementations search depth
 ---@field excluded table<string, boolean> direct dependencies left out of scope 3 (both pickers)
 
 local function load_store()

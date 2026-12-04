@@ -344,17 +344,21 @@ local function workspace_scope(all, opts, current)
   return FzfLua.fzf_live(function(args) return lines(args[1] or "") end, fzf)
 end
 
--- LSP references filtered by the same depths as the symbol search. alt-1..5 switch scope,
--- alt-s cycles and saves the depth, alt-d picks the direct dependencies searched at depth 3.
-local function reference_actions(opts, p)
+-- LSP location pickers (references, implementations) filtered by the same depths as the symbol search.
+-- alt-1..5 switch scope, alt-s cycles and saves the depth, alt-d picks the direct dependencies.
+local LOCATIONS = {
+  references = { method = "textDocument/references", label = "References" },
+  implementations = { method = "textDocument/implementation", label = "Implementations", unique_lines = true },
+}
+
+local function location_actions(kind, opts, p)
   local depth = opts.depth or p.settings.refs
+  local function open(o) return M.locations(kind, o) end
   local acts = {}
   for i, name in ipairs(Deps.SCOPES) do
     acts["alt-" .. i] = {
       desc = "Scope: " .. name,
-      fn = function(_, o)
-        M.references(vim.tbl_extend("force", opts, { query = last_query(o), depth = i }))
-      end,
+      fn = function(_, o) open(vim.tbl_extend("force", opts, { query = last_query(o), depth = i })) end,
     }
   end
   acts["alt-s"] = {
@@ -363,7 +367,7 @@ local function reference_actions(opts, p)
       local next = depth % #Deps.SCOPES + 1
       p.settings.refs = next
       Deps.save(p.key, p.settings)
-      M.references(vim.tbl_extend("force", opts, { query = last_query(o), depth = next }))
+      open(vim.tbl_extend("force", opts, { query = last_query(o), depth = next }))
     end,
   }
   acts["alt-d"] = {
@@ -373,7 +377,7 @@ local function reference_actions(opts, p)
       vim.schedule(function() -- let the fzf window close before opening the Snacks checklist
         Deps.select(p, p.settings, function()
           Deps.save(p.key, p.settings)
-          M.references(vim.tbl_extend("force", opts, { query = query }))
+          open(vim.tbl_extend("force", opts, { query = query }))
         end)
       end)
     end,
@@ -381,33 +385,76 @@ local function reference_actions(opts, p)
   return acts
 end
 
---- LSP references for the symbol under the cursor, filtered by the saved project scope.
+-- Location or LocationLink response -> {uri, pos} in the server's position encoding.
+local function raw_locations(result)
+  local out = {}
+  for _, l in ipairs(result or {}) do
+    local range = l.targetSelectionRange or l.targetRange or l.range
+    local uri = l.targetUri or l.uri
+    if uri and range then out[#out + 1] = { uri = uri, pos = range.start } end
+  end
+  return out
+end
+
+-- Dependency sources are not open in the workspace; rust-glancer only answers for attached files.
+local function attach(fname, client)
+  local buf = vim.fn.bufadd(fname)
+  if not vim.api.nvim_buf_is_loaded(buf) then vim.fn.bufload(buf) end
+  if vim.bo[buf].filetype == "" then vim.bo[buf].filetype = vim.filetype.match({ buf = buf }) or "" end
+  if not vim.lsp.buf_is_attached(buf, client.id) then pcall(vim.lsp.buf_attach_client, buf, client.id) end
+  return buf
+end
+
+--- LSP references or implementations for the symbol under the cursor, filtered by the saved scope.
+--- Rust servers only return usages inside a dependency when the query starts in that dependency,
+--- so query the definition too when it lives outside the project.
+---@param kind {method: string, label: string}
 ---@param opts? {query?: string, depth?: integer}
-function M.references(opts)
+function M.locations(kind, opts)
   opts = opts or {}
-  require("fzf-lua") -- `gr` is set by lspconfig, so fzf-lua may not be loaded yet
+  require("fzf-lua") -- `gr` / `gI` are set by lspconfig, so fzf-lua may not be loaded yet
   local bufnr = vim.api.nvim_get_current_buf()
-  local clients = vim.lsp.get_clients({ bufnr = bufnr, method = "textDocument/references" })
+  local clients = vim.lsp.get_clients({ bufnr = bufnr, method = kind.method })
   if #clients == 0 then
-    return vim.notify("No language server with references attached", vim.log.levels.WARN)
+    return vim.notify("No language server with " .. kind.label:lower() .. " attached", vim.log.levels.WARN)
   end
   local p = project(bufnr)
   local depth = opts.depth or p.settings.refs
   local current = vim.api.nvim_buf_get_name(bufnr)
   local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+  local rust = vim.bo[bufnr].filetype == "rust"
   local seen, found = {}, {}
-  for _, c in ipairs(clients) do
-    local params = vim.lsp.util.make_position_params(0, c.offset_encoding)
-    params.context = { includeDeclaration = true }
-    local res = c:request_sync("textDocument/references", params, 5000, bufnr)
-    for _, item in ipairs(vim.lsp.util.locations_to_items(res and res.result or {}, c.offset_encoding)) do
-      local key = ("%s:%d:%d"):format(item.filename, item.lnum, item.col)
+  local function add(result, encoding)
+    for _, item in ipairs(vim.lsp.util.locations_to_items(result or {}, encoding)) do
+      local key = kind.unique_lines and ("%s:%d"):format(item.filename, item.lnum)
+        or ("%s:%d:%d"):format(item.filename, item.lnum, item.col)
       if not seen[key] and not (item.filename == current and item.lnum == cursor_line) then
         seen[key] = true
         local place = Deps.classify(item.filename, p)
         if Deps.visible(place, { scope = depth, excluded = p.settings.excluded }) then
           found[#found + 1] = { item = item, place = place }
         end
+      end
+    end
+  end
+  for _, c in ipairs(clients) do
+    local function request(method, params, timeout, target)
+      local res = c:request_sync(method, params, timeout, target or bufnr)
+      return res and res.result or {}
+    end
+    local params = vim.lsp.util.make_position_params(0, c.offset_encoding)
+    if kind.method == "textDocument/references" then params.context = { includeDeclaration = true } end
+    add(request(kind.method, params, 15000), c.offset_encoding)
+
+    local def_params = { textDocument = params.textDocument, position = params.position }
+    local defs = rust and raw_locations(request("textDocument/definition", def_params, 5000)) or {}
+    for _, def in ipairs(defs) do
+      local fname = vim.uri_to_fname(def.uri)
+      if fname ~= current and Deps.classify(fname, p).tier >= 3 then
+        local dbuf = attach(fname, c)
+        local dparams = { textDocument = { uri = def.uri }, position = def.pos }
+        if kind.method == "textDocument/references" then dparams.context = { includeDeclaration = true } end
+        add(request(kind.method, dparams, 15000, dbuf), c.offset_encoding)
       end
     end
   end
@@ -423,14 +470,20 @@ function M.references(opts)
     return entry(vim.uri_from_fname(it.filename), { line = it.lnum - 1, character = it.col - 1 }, it.text or "")
   end, found)
   FzfLua.fzf_exec(entries, {
-    prompt = "References> ",
+    prompt = kind.label .. "> ",
     query = opts.query,
     headers = false,
-    winopts = { title = title("References", Deps.describe(depth, p, p.settings)) },
+    winopts = { title = title(kind.label, Deps.describe(depth, p, p.settings)) },
     previewer = "builtin",
-    actions = with_file_actions(reference_actions(opts, p)),
+    actions = with_file_actions(location_actions(kind, opts, p)),
   })
 end
+
+---@param opts? {query?: string, depth?: integer}
+function M.references(opts) return M.locations(LOCATIONS.references, opts) end
+
+---@param opts? {query?: string, depth?: integer}
+function M.implementations(opts) return M.locations(LOCATIONS.implementations, opts) end
 
 local function grep_scope(opts)
   FzfLua.live_grep({

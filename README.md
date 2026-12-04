@@ -6,7 +6,7 @@ Personal configuration files for my development environment: Neovim, shell, Vim,
 
 ### `nvim/`
 
-Neovim config built on [LazyVim](https://github.com/LazyVim/LazyVim). Adds a unified symbol search with project-aware scopes (file, project, dependencies, environment, all), the same scopes for LSP references on `gr`, a type hierarchy picker/sidebar, and tuned Python, Rust, and Django LSP setups.
+Neovim config built on [LazyVim](https://github.com/LazyVim/LazyVim). Adds a unified symbol search with project-aware scopes (file, project, dependencies, environment, all), the same scopes for LSP references on `gr` and implementations on `gI`, a type hierarchy picker/sidebar, and tuned Python, Rust, and Django LSP setups.
 
 ### `home/`
 

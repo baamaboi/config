@@ -3,10 +3,11 @@ return {
     "neovim/nvim-lspconfig",
     opts = {
       servers = {
-        -- `gr` keeps LazyVim's references finder, plus the depth scopes of the unified search.
+        -- `gr` / `gI` keep LazyVim's finders, plus the depth scopes of the unified search.
         ["*"] = {
           keys = {
             { "gr", function() require("config.scopes").references() end, desc = "References (scoped)", nowait = true },
+            { "gI", function() require("config.scopes").implementations() end, desc = "Implementations (scoped)" },
           },
         },
 
