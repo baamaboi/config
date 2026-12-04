@@ -323,6 +323,7 @@ end
 ---@class hier.Settings
 ---@field scope integer hierarchy picker depth
 ---@field symbols integer symbol search depth (2..5; depth 1 is the file scope)
+---@field refs integer references search depth
 ---@field excluded table<string, boolean> direct dependencies left out of scope 3 (both pickers)
 
 local function load_store()
@@ -334,13 +335,13 @@ end
 ---@return hier.Settings
 function M.load(key)
   local s = load_store()[key] or {}
-  return { scope = s.scope or 2, symbols = s.symbols or 2, excluded = s.excluded or {} }
+  return { scope = s.scope or 2, symbols = s.symbols or 2, refs = s.refs or 2, excluded = s.excluded or {} }
 end
 
 ---@param settings hier.Settings
 function M.save(key, settings)
   local store = load_store()
-  store[key] = { scope = settings.scope, symbols = settings.symbols,
+  store[key] = { scope = settings.scope, symbols = settings.symbols, refs = settings.refs,
     excluded = next(settings.excluded) and settings.excluded or nil }
   vim.fn.mkdir(vim.fs.dirname(STORE), "p")
   vim.fn.writefile({ vim.json.encode(store) }, STORE)

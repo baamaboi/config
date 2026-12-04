@@ -59,7 +59,7 @@ end
 
 -- Window title with the search state, like <leader>ci's. Keys are listed by <F1>, not on screen.
 local function title(name, depth, hide)
-  return " " .. table.concat({ name, "scope: " .. depth, M.hidden_label(hide) }, "  ·  ") .. " "
+  return " " .. table.concat({ name, "scope: " .. depth, M.hidden_label(hide or {}) }, "  ·  ") .. " "
 end
 
 local function last_query(o)
@@ -342,6 +342,94 @@ local function workspace_scope(all, opts, current)
   end
   fzf.prompt = name .. "> "
   return FzfLua.fzf_live(function(args) return lines(args[1] or "") end, fzf)
+end
+
+-- LSP references filtered by the same depths as the symbol search. alt-1..5 switch scope,
+-- alt-s cycles and saves the depth, alt-d picks the direct dependencies searched at depth 3.
+local function reference_actions(opts, p)
+  local depth = opts.depth or p.settings.refs
+  local acts = {}
+  for i, name in ipairs(Deps.SCOPES) do
+    acts["alt-" .. i] = {
+      desc = "Scope: " .. name,
+      fn = function(_, o)
+        M.references(vim.tbl_extend("force", opts, { query = last_query(o), depth = i }))
+      end,
+    }
+  end
+  acts["alt-s"] = {
+    desc = "Next search depth",
+    fn = function(_, o)
+      local next = depth % #Deps.SCOPES + 1
+      p.settings.refs = next
+      Deps.save(p.key, p.settings)
+      M.references(vim.tbl_extend("force", opts, { query = last_query(o), depth = next }))
+    end,
+  }
+  acts["alt-d"] = {
+    desc = "Pick dependencies",
+    fn = function(_, o)
+      local query = last_query(o)
+      vim.schedule(function() -- let the fzf window close before opening the Snacks checklist
+        Deps.select(p, p.settings, function()
+          Deps.save(p.key, p.settings)
+          M.references(vim.tbl_extend("force", opts, { query = query }))
+        end)
+      end)
+    end,
+  }
+  return acts
+end
+
+--- LSP references for the symbol under the cursor, filtered by the saved project scope.
+---@param opts? {query?: string, depth?: integer}
+function M.references(opts)
+  opts = opts or {}
+  require("fzf-lua") -- `gr` is set by lspconfig, so fzf-lua may not be loaded yet
+  local bufnr = vim.api.nvim_get_current_buf()
+  local clients = vim.lsp.get_clients({ bufnr = bufnr, method = "textDocument/references" })
+  if #clients == 0 then
+    return vim.notify("No language server with references attached", vim.log.levels.WARN)
+  end
+  local p = project(bufnr)
+  local depth = opts.depth or p.settings.refs
+  local current = vim.api.nvim_buf_get_name(bufnr)
+  local cursor_line = vim.api.nvim_win_get_cursor(0)[1]
+  local seen, found = {}, {}
+  for _, c in ipairs(clients) do
+    local params = vim.lsp.util.make_position_params(0, c.offset_encoding)
+    params.context = { includeDeclaration = true }
+    local res = c:request_sync("textDocument/references", params, 5000, bufnr)
+    for _, item in ipairs(vim.lsp.util.locations_to_items(res and res.result or {}, c.offset_encoding)) do
+      local key = ("%s:%d:%d"):format(item.filename, item.lnum, item.col)
+      if not seen[key] and not (item.filename == current and item.lnum == cursor_line) then
+        seen[key] = true
+        local place = Deps.classify(item.filename, p)
+        if Deps.visible(place, { scope = depth, excluded = p.settings.excluded }) then
+          found[#found + 1] = { item = item, place = place }
+        end
+      end
+    end
+  end
+  table.sort(found, function(a, b) -- project before dependencies, then file order
+    if a.place.tier ~= b.place.tier then return a.place.tier < b.place.tier end
+    local x, y = a.item, b.item
+    if x.filename ~= y.filename then return x.filename < y.filename end
+    if x.lnum ~= y.lnum then return x.lnum < y.lnum end
+    return x.col < y.col
+  end)
+  local entries = vim.tbl_map(function(f)
+    local it = f.item
+    return entry(vim.uri_from_fname(it.filename), { line = it.lnum - 1, character = it.col - 1 }, it.text or "")
+  end, found)
+  FzfLua.fzf_exec(entries, {
+    prompt = "References> ",
+    query = opts.query,
+    headers = false,
+    winopts = { title = title("References", Deps.describe(depth, p, p.settings)) },
+    previewer = "builtin",
+    actions = with_file_actions(reference_actions(opts, p)),
+  })
 end
 
 local function grep_scope(opts)

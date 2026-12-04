@@ -3,6 +3,13 @@ return {
     "neovim/nvim-lspconfig",
     opts = {
       servers = {
+        -- `gr` keeps LazyVim's references finder, plus the depth scopes of the unified search.
+        ["*"] = {
+          keys = {
+            { "gr", function() require("config.scopes").references() end, desc = "References (scoped)", nowait = true },
+          },
+        },
+
         -- 1. Disable LazyVim's default Python LSPs completely
         pyright = false,
         basedpyright = false,
