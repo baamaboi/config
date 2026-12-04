@@ -40,7 +40,7 @@ local function req_name(spec)
   local egg = spec:match("#egg=([%w._%-]+)")
   if egg then return egg end
   local name, rest = spec:match("^%s*([%w][%w._%-]*)%s*(.*)$")
-  if name and not rest:match("^[:/\\]") then return name end -- not a URL or a path
+  if name and not rest:match("^[:/+\\]") then return name end -- not a URL, VCS URL or a path
 end
 
 -- style "python": pyproject.toml (PEP 621 / 735, uv, rye, poetry, pdm, hatch, pixi); "pipfile";
@@ -81,7 +81,8 @@ local function toml_deps(path, style, deps)
         end
       end
       local name = style == "cargo" and header:match("dependencies%.([^.]+)$") -- [dependencies.tokio]
-      if name then add(deps, name) end
+      local renamed = name and text(tbl):match("package%s*=%s*['\"]")
+      if name and not renamed then add(deps, name) end
     end
   end
   return deps
@@ -224,7 +225,8 @@ local function python_dist(site, top)
     local infos = vim.fn.glob(site .. "/*.dist-info", false, true)
     vim.list_extend(infos, vim.fn.glob(site .. "/*.egg-info", false, true))
     for _, info in ipairs(infos) do
-      local dist = normalize(vim.fs.basename(info):match("^(.-)%-[^-]+%.%a+%-info$") or vim.fs.basename(info))
+      local base = vim.fs.basename(info):gsub("%.egg%-info$", ""):gsub("%.dist%-info$", "")
+      local dist = normalize(base:match("^(.*)%-%d[%w%+%.%-]*$") or base)
       local tops = read(info .. "/top_level.txt")
       if not tops then -- modern wheels ship RECORD only
         tops = {}

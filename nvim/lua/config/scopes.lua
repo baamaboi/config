@@ -116,7 +116,6 @@ local function document_symbols(bufnr, uri)
   end
   return {}
 end
-M.document_symbols = document_symbols
 
 -- Flatten a DocumentSymbol tree into {sym, parent_kind, depth}.
 local function flatten(symbols, parent_kind, depth, out)
@@ -203,7 +202,6 @@ local function keep_default(kind, parent, ft)
   if STRUCTURE[kind] then return true end
   return VALUES[kind] and (parent == nil or CONTAINERS[parent]) or false
 end
-M.keep_default = keep_default
 
 -- Trouble filter for the <leader>cs sidebar: same default tier (no locals).
 function M.trouble_filter(items)
@@ -220,7 +218,7 @@ local function file_scope(all, opts, current)
   local kept = {}
   local syms, client = document_symbols(bufnr)
   for _, item in ipairs(flatten(syms, nil, 0)) do
-    local s, kind = item.sym, SymbolKind[item.sym.kind]
+    local s, kind = item.sym, SymbolKind[item.sym.kind] or "Unknown"
     see(client, kind)
     if (all or keep_default(kind, item.parent, ft)) and not opts.hide[kind] then
       kept[#kept + 1] = { s = s, kind = kind, depth = item.depth }
@@ -271,6 +269,33 @@ local function match_rank(name, query)
   return n:find(q, 1, true) and 3 or 4
 end
 
+local function add_workspace_symbol(found, c, s, query, p, opts, all, vis, grey)
+  local kind = SymbolKind[s.kind] or "Unknown"
+  see(c, kind)
+  local fname = vim.uri_to_fname(s.location.uri)
+  local place = Deps.classify(fname, p)
+  if (all or STRUCTURE[kind] or VALUES[kind]) and not opts.hide[kind] and Deps.visible(place, vis) then
+    local pos = s.location.range and s.location.range.start or { line = 0, character = 0 }
+    local where = place.tier <= 2 and vim.fn.fnamemodify(fname, ":.") or vim.fs.basename(fname)
+    found[#found + 1] = { rank = match_rank(s.name, query), tier = place.tier, i = #found, kind = kind,
+      line = function(width) -- kind column first, like the <leader>cs sidebar
+        return entry(s.location.uri, pos, ("%s  %s%s  %s"):format(kind_cell(kind, width), s.name,
+          (s.containerName or "") ~= "" and grey("  in " .. s.containerName) or "",
+          grey(("%s  %s:%d"):format(Deps.label(place), where, pos.line + 1))))
+      end }
+  end
+end
+
+local function workspace_entries(found)
+  table.sort(found, function(a, b) -- project before dependencies within the same match rank
+    if a.rank ~= b.rank then return a.rank < b.rank end
+    if a.tier ~= b.tier then return a.tier < b.tier end
+    return a.i < b.i
+  end)
+  local width = widest(found)
+  return vim.tbl_map(function(f) return f.line(width) end, found)
+end
+
 -- workspace/symbol from every attached server, kept by kind tier, alt-k kinds and search depth.
 local function workspace_lines(bufnr, clients, query, p, opts, all)
   local vis = { scope = p.settings.symbols, excluded = p.settings.excluded }
@@ -280,30 +305,54 @@ local function workspace_lines(bufnr, clients, query, p, opts, all)
     for _, q in ipairs(server_queries(c, query, vis.scope)) do
       local res = c:request_sync("workspace/symbol", { query = q }, 5000, bufnr)
       for _, s in ipairs(res and res.result or {}) do
-        local kind = SymbolKind[s.kind] or "Unknown"
-        see(c, kind)
-        local fname = vim.uri_to_fname(s.location.uri)
-        local place = Deps.classify(fname, p)
-        if (all or STRUCTURE[kind] or VALUES[kind]) and not opts.hide[kind] and Deps.visible(place, vis) then
-          local pos = s.location.range and s.location.range.start or { line = 0, character = 0 }
-          local where = place.tier <= 2 and vim.fn.fnamemodify(fname, ":.") or vim.fs.basename(fname)
-          found[#found + 1] = { rank = match_rank(s.name, query), tier = place.tier, i = #found, kind = kind,
-            line = function(width) -- kind column first, like the <leader>cs sidebar
-              return entry(s.location.uri, pos, ("%s  %s%s  %s"):format(kind_cell(kind, width), s.name,
-                (s.containerName or "") ~= "" and grey("  in " .. s.containerName) or "",
-                grey(("%s  %s:%d"):format(Deps.label(place), where, pos.line + 1))))
-            end }
-        end
+        add_workspace_symbol(found, c, s, query, p, opts, all, vis, grey)
       end
     end
   end
-  table.sort(found, function(a, b) -- project before dependencies within the same match rank
-    if a.rank ~= b.rank then return a.rank < b.rank end
-    if a.tier ~= b.tier then return a.tier < b.tier end
-    return a.i < b.i
-  end)
-  local width = widest(found)
-  return vim.tbl_map(function(f) return f.line(width) end, found)
+  return workspace_entries(found)
+end
+
+--- Live queries must not block typing: dispatch every server query, then format once all answered.
+local function workspace_lines_async(bufnr, clients, query, p, opts, all, done)
+  local vis = { scope = p.settings.symbols, excluded = p.settings.excluded }
+  local grey = require("fzf-lua.utils").ansi_codes.grey
+  local found, pending, finished = {}, 0, false
+  local function finish()
+    if finished then return end
+    finished = true
+    done(workspace_entries(found))
+  end
+  local requests = {}
+  for _, c in ipairs(clients) do
+    for _, q in ipairs(server_queries(c, query, vis.scope)) do
+      requests[#requests + 1] = function()
+        local id = c:request("workspace/symbol", { query = q }, function(err, result)
+          if not err then
+            for _, s in ipairs(result or {}) do
+              add_workspace_symbol(found, c, s, query, p, opts, all, vis, grey)
+            end
+          end
+          pending = pending - 1
+          if pending == 0 then finish() end
+        end, bufnr)
+        if not id then
+          pending = pending - 1
+          if pending == 0 then finish() end
+        end
+        return id
+      end
+    end
+  end
+  pending = #requests
+  if pending == 0 then return finish() end
+  vim.defer_fn(finish, 5000) -- a stuck server must not keep the picker empty forever
+  for _, request in ipairs(requests) do
+    local ok, id = pcall(request)
+    if not ok or not id then
+      pending = pending - 1
+      if pending == 0 then finish() end
+    end
+  end
 end
 
 local function workspace_scope(all, opts, current)
@@ -340,8 +389,23 @@ local function workspace_scope(all, opts, current)
     fzf.prompt = ("%s [%s]> "):format(name, opts.lsp_query or "")
     return FzfLua.fzf_exec(lines(opts.lsp_query or ""), fzf)
   end
+  local cache = {}
+  local function live_lines(q, done)
+    if cache[q] then return done(cache[q]) end
+    workspace_lines_async(bufnr, clients, q, p, opts, all, function(entries)
+      if #entries > 0 then cache[q] = entries end
+      done(entries)
+    end)
+  end
+  local function live(cb, _, items)
+    if type(cb) ~= "function" then return end -- fzf-lua probes with the item list first
+    live_lines(items and items[1] or "", function(entries)
+      for _, e in ipairs(entries) do cb(e) end
+      cb(nil)
+    end)
+  end
   fzf.prompt = name .. "> "
-  return FzfLua.fzf_live(function(args) return lines(args[1] or "") end, fzf)
+  return FzfLua.fzf_live(live, fzf)
 end
 
 -- LSP location pickers (references, implementations) filtered by the same depths as the symbol search.
@@ -378,7 +442,7 @@ local function location_actions(kind, opts, p, state, show)
       vim.schedule(function() -- let the fzf window close before opening the Snacks checklist
         Deps.select(p, p.settings, function()
           Deps.save(p.key, p.settings)
-          open(vim.tbl_extend("force", opts, { query = query }))
+          open(vim.tbl_extend("force", opts, { query = query, depth = state.depth }))
         end)
       end)
     end,
@@ -388,6 +452,7 @@ end
 
 -- Location or LocationLink response -> {uri, pos} in the server's position encoding.
 local function raw_locations(result)
+  if result and (result.uri or result.targetUri) then result = { result } end
   local out = {}
   for _, l in ipairs(result or {}) do
     local range = l.targetSelectionRange or l.targetRange or l.range
