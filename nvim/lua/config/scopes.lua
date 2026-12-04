@@ -351,24 +351,25 @@ local LOCATIONS = {
   implementations = { method = "textDocument/implementation", label = "Implementations", unique_lines = true },
 }
 
-local function location_actions(kind, opts, p)
-  local depth = opts.depth or p.settings.refs
+local function location_actions(kind, opts, p, state, show)
   local function open(o) return M.locations(kind, o) end
   local acts = {}
   for i, name in ipairs(Deps.SCOPES) do
     acts["alt-" .. i] = {
       desc = "Scope: " .. name,
-      fn = function(_, o) open(vim.tbl_extend("force", opts, { query = last_query(o), depth = i })) end,
+      fn = function() show(i) end,
+      reload = true,
     }
   end
   acts["alt-s"] = {
     desc = "Next search depth",
-    fn = function(_, o)
-      local next = depth % #Deps.SCOPES + 1
+    fn = function()
+      local next = state.depth % #Deps.SCOPES + 1
       p.settings.refs = next
       Deps.save(p.key, p.settings)
-      open(vim.tbl_extend("force", opts, { query = last_query(o), depth = next }))
+      show(next)
     end,
+    reload = true,
   }
   acts["alt-d"] = {
     desc = "Pick dependencies",
@@ -430,10 +431,7 @@ function M.locations(kind, opts)
         or ("%s:%d:%d"):format(item.filename, item.lnum, item.col)
       if not seen[key] and not (item.filename == current and item.lnum == cursor_line) then
         seen[key] = true
-        local place = Deps.classify(item.filename, p)
-        if Deps.visible(place, { scope = depth, excluded = p.settings.excluded }) then
-          found[#found + 1] = { item = item, place = place }
-        end
+        found[#found + 1] = { item = item, place = Deps.classify(item.filename, p) }
       end
     end
   end
@@ -465,17 +463,38 @@ function M.locations(kind, opts)
     if x.lnum ~= y.lnum then return x.lnum < y.lnum end
     return x.col < y.col
   end)
-  local entries = vim.tbl_map(function(f)
-    local it = f.item
-    return entry(vim.uri_from_fname(it.filename), { line = it.lnum - 1, character = it.col - 1 }, it.text or "")
-  end, found)
-  FzfLua.fzf_exec(entries, {
+  local entries = {}
+  for d = 1, #Deps.SCOPES do
+    local list = {}
+    for _, f in ipairs(found) do
+      if Deps.visible(f.place, { scope = d, excluded = p.settings.excluded }) then
+        local it = f.item
+        list[#list + 1] = entry(vim.uri_from_fname(it.filename), { line = it.lnum - 1, character = it.col - 1 }, it.text or "")
+      end
+    end
+    entries[d] = list
+  end
+
+  -- Scope switches rewrite this file and reload fzf in place: no window flash, no LSP re-query.
+  local content = vim.fn.tempname()
+  local state = { depth = depth }
+  local function show(d)
+    state.depth = d
+    vim.fn.writefile(entries[d], content)
+    local win = require("fzf-lua.utils").fzf_winobj()
+    if win then win:update_main_title(title(kind.label, Deps.describe(d, p, p.settings))) end
+  end
+  vim.fn.writefile(entries[depth], content)
+  FzfLua.fzf_exec("cat " .. vim.fn.shellescape(content), {
     prompt = kind.label .. "> ",
     query = opts.query,
     headers = false,
-    winopts = { title = title(kind.label, Deps.describe(depth, p, p.settings)) },
+    winopts = {
+      title = title(kind.label, Deps.describe(depth, p, p.settings)),
+      on_close = function() pcall(vim.fn.delete, content) end,
+    },
     previewer = "builtin",
-    actions = with_file_actions(location_actions(kind, opts, p)),
+    actions = with_file_actions(location_actions(kind, opts, p, state, show)),
   })
 end
 
