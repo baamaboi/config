@@ -1,0 +1,253 @@
+#!/usr/bin/env bash
+# cedit - create missing parent directories/files, then open them in an editor.
+
+usage() {
+    cat <<'HELP'
+Usage:
+  cedit [OPTIONS] [EDITOR_ARGS...] -- FILE [FILE...]
+
+Open one or more files, creating any missing parent directories first.
+Missing files are created as empty files. Existing files are left untouched.
+
+Options:
+  -e, --editor EDITOR   Editor command to use (default: $VISUAL, then
+                        $EDITOR, then nvim). The value may include arguments;
+                        it is split on whitespace, honoring quotes and
+                        backslash escapes.
+  -a, --arg ARG         Pass ARG to the editor before the file paths.
+                        Repeatable.
+  -n, --dry-run         Print the directories and files that would be
+                        created, then exit without writing anything.
+      --cd              Run the editor from the first file's directory,
+                        passing absolute file paths.
+  -h, --help            Show this help and exit.
+
+Arguments:
+  EDITOR_ARGS           Arguments passed to the editor before the file paths,
+                        like repeating -a/--arg.
+  FILE                  One or more file paths to create/open.
+
+Examples:
+  cedit -- src/main.py
+      Open src/main.py with the default editor, creating src/ if needed.
+
+  cedit -e vim -- notes/todo.txt
+      Open the file with Vim.
+
+  cedit -e nvim -O -- src/a.py src/b.py
+      Open both files in Neovim vertical splits.
+
+  cedit +42 -- src/main.py
+      Open at line 42 using the default editor.
+
+  cedit -e code --wait -- project/config.json
+      Open with VS Code and wait for it to close.
+
+  cedit -a -O -a +42 -- src/a.py src/b.py
+      Pass -O and +42 with -a instead of positional arguments.
+
+  cedit -n -- src/main.py
+      Show what would be created without writing anything.
+
+  cedit --cd -- src/main.py
+      Run the editor from src/ instead of the current directory.
+
+Default editor:
+  Set VISUAL or EDITOR in your shell, for example:
+    export EDITOR=nvim
+
+Note:
+  All options above belong to cedit. The -- separator is required before the
+  file paths so editor arguments and filenames are unambiguous.
+HELP
+}
+
+fail() {
+    printf 'cedit: %s\n' "$1" >&2
+    exit "${2:-1}"
+}
+
+# Split a command string into words, honoring quotes and backslash escapes:
+#   code --wait           -> code | --wait
+#   nvim -c "set number"  -> nvim | -c | set number
+# The result is stored in the global `words` array. Returns non-zero if a
+# quote is left open.
+split_words() {
+    local text=$1
+    local char quote='' word=''
+    local in_word=0
+    local i
+
+    words=()
+
+    for ((i = 0; i < ${#text}; i++)); do
+        char=${text:i:1}
+
+        if [[ -n $quote ]]; then
+            if [[ $char == "$quote" ]]; then
+                quote=''
+            elif [[ $quote == '"' && $char == '\' ]]; then
+                ((i++))
+                word+=${text:i:1}
+            else
+                word+=$char
+            fi
+        elif [[ $char == '"' || $char == "'" ]]; then
+            quote=$char
+            in_word=1
+        elif [[ $char == '\' ]]; then
+            ((i++))
+            word+=${text:i:1}
+            in_word=1
+        elif [[ $char == [[:space:]] ]]; then
+            if ((in_word)); then
+                words+=("$word")
+                word=''
+                in_word=0
+            fi
+        else
+            word+=$char
+            in_word=1
+        fi
+    done
+
+    [[ -z $quote ]] || return 1
+    ((in_word)) && words+=("$word")
+}
+
+# Succeed if $1 is one of the remaining arguments.
+contains() {
+    local needle=$1
+    local item
+
+    shift
+    for item in "$@"; do
+        [[ $item == "$needle" ]] && return 0
+    done
+    return 1
+}
+
+editor="${VISUAL:-${EDITOR:-nvim}}"
+editor_args=()
+dry_run=0
+change_dir=0
+
+# Parse cedit's options and collect all other arguments for the editor.
+while (($#)); do
+    case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        -e|--editor)
+            (($# >= 2)) || fail "option $1 requires an editor name (try --help)"
+            editor="$2"
+            shift 2
+            ;;
+        --editor=*)
+            editor="${1#*=}"
+            shift
+            ;;
+        -a|--arg)
+            (($# >= 2)) || fail "option $1 requires an argument (try --help)"
+            editor_args+=("$2")
+            shift 2
+            ;;
+        --arg=*)
+            editor_args+=("${1#*=}")
+            shift
+            ;;
+        -n|--dry-run)
+            dry_run=1
+            shift
+            ;;
+        --cd)
+            change_dir=1
+            shift
+            ;;
+        --)
+            shift
+            break
+            ;;
+        *)
+            editor_args+=("$1")
+            shift
+            ;;
+    esac
+done
+
+# Everything after -- is a file path; require at least one.
+files=("$@")
+((${#files[@]} > 0)) || fail "no file paths supplied (try --help)"
+
+# Resolve the editor command before touching the filesystem, unless this is
+# only a dry run.
+if ((!dry_run)); then
+    [[ -n "$editor" ]] || fail "editor name is empty"
+    split_words "$editor" || fail "unterminated quote in editor command: $editor"
+    ((${#words[@]} > 0)) || fail "editor command is empty"
+    [[ -n "${words[0]}" ]] || fail "editor name is empty"
+    editor_cmd=("${words[@]}")
+    command -v "${editor_cmd[0]}" >/dev/null 2>&1 || fail "editor not found: ${editor_cmd[0]}" 127
+fi
+
+# Validate the paths before creating anything, so bad input leaves no trace.
+# A leading - would look like an editor option to most editors, and a leading
+# + like a vi command, so those paths are passed as ./-name and ./+name.
+for i in "${!files[@]}"; do
+    file="${files[i]}"
+
+    [[ -n "$file" ]] || fail "an empty file path was supplied"
+
+    if [[ "$file" == */ && ! -d "$file" ]]; then
+        fail "not a file path (ends with /): $file"
+    fi
+
+    if [[ "$file" == [-+]* ]]; then
+        files[i]="./$file"
+    fi
+done
+
+# Make parent directories and create only files that do not already exist.
+announced_dirs=()
+for file in "${files[@]}"; do
+    parent="$(dirname -- "$file")" || fail "could not determine parent directory for: $file"
+
+    if ((dry_run)); then
+        if [[ ! -d "$parent" ]] && ! contains "$parent" "${announced_dirs[@]}"; then
+            announced_dirs+=("$parent")
+            printf 'would create directory: %s\n' "$parent"
+        fi
+
+        [[ -e "$file" || -L "$file" ]] || printf 'would create file: %s\n' "$file"
+        continue
+    fi
+
+    mkdir -p -- "$parent" || fail "could not create directory: $parent"
+
+    # Existing paths are left alone, including symlinks (even dangling ones).
+    if [[ ! -e "$file" && ! -L "$file" ]]; then
+        : >> "$file" || fail "could not create file: $file"
+    fi
+done
+
+if ((dry_run)); then
+    exit 0
+fi
+
+if ((change_dir)); then
+    # Absolute paths keep their meaning after the directory change; this also
+    # keeps a relative editor command such as -e ./edit working.
+    if [[ "${editor_cmd[0]}" == */* && "${editor_cmd[0]}" != /* ]]; then
+        editor_cmd[0]="$PWD/${editor_cmd[0]}"
+    fi
+
+    for i in "${!files[@]}"; do
+        [[ "${files[i]}" == /* ]] || files[i]="$PWD/${files[i]}"
+    done
+
+    cd_dir="$(dirname -- "${files[0]}")"
+    cd -- "$cd_dir" || fail "could not change directory: $cd_dir"
+fi
+
+exec "${editor_cmd[@]}" "${editor_args[@]}" "${files[@]}"
