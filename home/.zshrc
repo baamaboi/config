@@ -12,7 +12,8 @@ export XDG_CONFIG_HOME="$HOME/.config"
 
 # Path to your oh-my-zsh installation.
 
-ZSH_THEME="powerlevel10k/powerlevel10k"
+# Empty: starship draws the prompt (see below), except where frisk is set.
+ZSH_THEME=""
 
 if [ "$TERM" = "linux" ] ; then
     ZSH_THEME="frisk"
@@ -44,7 +45,20 @@ esac
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
-[[ ! -f ~/.p10k.zsh ]] || source ~/.p10k.zsh
+if [[ -z "$ZSH_THEME" ]] ; then
+    eval "$(starship init zsh)"
+
+    # Transient prompt: collapse accepted prompts to ❯ (starship lacks this for zsh)
+    _transient_prompt() {
+        [[ $CONTEXT == start ]] || return 0
+        local color=green
+        (( STARSHIP_CMD_STATUS )) && color=red
+        local PROMPT="%B%F{$color}❯%f%b " RPROMPT=
+        zle .reset-prompt && zle -R
+    }
+    autoload -Uz add-zle-hook-widget
+    add-zle-hook-widget line-finish _transient_prompt
+fi
 [[ -s "$HOME/.sdkman/bin/sdkman-init.sh" ]] && source "$HOME/.sdkman/bin/sdkman-init.sh"
 
 

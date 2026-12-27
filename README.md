@@ -10,7 +10,7 @@ Neovim config built on [LazyVim](https://github.com/LazyVim/LazyVim). Adds a uni
 
 ### `home/`
 
-Shell and terminal setup: `.zshrc` (oh-my-zsh + powerlevel10k), `.p10k.zsh`, `.vimrc`, and a Dockerfile that builds an Ubuntu dev container with zsh, uv, Rust, Node, bun, and SDKMAN.
+Shell and terminal setup: `.zshrc` (oh-my-zsh + starship), `.config/starship.toml`, `.p10k.zsh.old` (previous powerlevel10k prompt, unused), `.vimrc`, and a Dockerfile that builds an Ubuntu dev container with zsh, uv, Rust, Node, bun, and SDKMAN.
 
 ### `csgo/`
 
