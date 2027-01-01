@@ -49,6 +49,7 @@ return {
   -- LazyVim's lang.rust disables lspconfig's rust_analyzer, so configure it through rustaceanvim.
   {
     "mrcjkb/rustaceanvim",
+    optional = true,
     opts = {
       server = {
         default_settings = {

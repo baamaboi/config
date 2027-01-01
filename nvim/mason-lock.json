@@ -1,4 +1,5 @@
 [
+  "bash-language-server",
   "clangd",
   "codelldb",
   "django-language-server",
@@ -27,6 +28,7 @@
   "shfmt",
   "sqlfluff",
   "stylua",
+  "tailwindcss-language-server",
   "taplo",
   "uv",
   "vtsls"
