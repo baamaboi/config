@@ -34,14 +34,6 @@ alias ls="ls -X --color=auto"
 eval "$(uvx --generate-shell-completion zsh)"
 eval "$(uv generate-shell-completion zsh)"
 
-# pnpm
-export PNPM_HOME="/home/baamaboi/.local/share/pnpm"
-case ":$PATH:" in
-  *":$PNPM_HOME:"*) ;;
-  *) export PATH="$PNPM_HOME:$PATH" ;;
-esac
-# pnpm end
-
 [ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
 [ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
 
@@ -66,4 +58,10 @@ fi
 [ -s "/home/baamaboi/.bun/_bun" ] && source "/home/baamaboi/.bun/_bun"
 
 source <(fzf --zsh)
+
+# opencode
+export PATH="$HOME/.opencode/bin:$PATH"
+
+# Added by Antigravity CLI installer
+export PATH="$HOME/.local/bin:$PATH"
 

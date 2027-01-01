@@ -1,5 +1,7 @@
 # Official `starship preset nerd-font-symbols`, plus the settings that make it show
-# what the old powerlevel10k prompt showed. Needs a Nerd Font.
+# what the old powerlevel10k prompt showed, with OEM/brand colors for languages,
+# tools, and OS symbols (lifted slightly where needed for dark terminals).
+# Needs a Nerd Font and a truecolor terminal.
 "$schema" = 'https://starship.rs/config-schema.json'
 
 format = """
@@ -7,6 +9,17 @@ $os$username$hostname$directory$git_branch$git_commit$git_state$git_status\
 $direnv$python$conda$bun$nodejs$golang$rust$java$kotlin$lua$kubernetes$aws$azure$gcloud
 $character"""
 right_format = "$status$cmd_duration$jobs$memory_usage$battery$time"
+
+[fill]
+symbol = " "
+
+# PowerShell does not support right_format, so align those modules on the top line via $fill.
+[profiles]
+pwsh = """
+$os$username$hostname$directory$git_branch$git_commit$git_state$git_status\
+$direnv$python$conda$bun$nodejs$golang$rust$java$kotlin$lua$kubernetes$aws$azure$gcloud\
+$fill$status$cmd_duration$jobs$memory_usage$battery$time
+$character"""
 
 [os]
 disabled = false
@@ -31,13 +44,16 @@ untracked = "?$count"
 
 [aws]
 symbol = " "
+style = "bold #FF9900"
 
 [azure]
 disabled = false
 symbol = " "
+style = "bold #0078D4"
 
 [scaleway]
 symbol = " "
+style = "bold #9B59E5"
 
 [battery]
 full_symbol = "󰁹 "
@@ -49,36 +65,46 @@ paused_symbol = "󱞜 "
 
 [buf]
 symbol = " "
+style = "bold #2864FF"
 
 [bun]
 symbol = " "
+style = "bold #FBF0DF"
 
 [c]
 symbol = " "
+style = "bold #A8B9CC"
 
 [cpp]
 symbol = " "
+style = "bold #659AD2"
 
 [cmake]
 symbol = " "
+style = "bold #2D7FD3"
 
 [cobol]
 symbol = " "
+style = "bold #0075C9"
 
 [conda]
 symbol = " "
+style = "bold #43B02A"
 
 [container]
 symbol = " "
 
 [crystal]
 symbol = " "
+style = "bold #FFFFFF"
 
 [dart]
 symbol = " "
+style = "bold #0175C2"
 
 [deno]
 symbol = " "
+style = "bold #FFFFFF"
 
 [direnv]
 disabled = false
@@ -91,33 +117,42 @@ read_only = " 󰌾"
 
 [docker_context]
 symbol = " "
+style = "bold #2496ED"
 
 [dotnet]
 symbol = " "
+style = "bold #7A5AF8"
 
 [elixir]
 symbol = " "
+style = "bold #9355B8"
 
 [elm]
 symbol = " "
+style = "bold #1293D8"
 
 [erlang]
 symbol = " "
+style = "bold #D1194C"
 
 [fennel]
 symbol = " "
+style = "bold #3FB950"
 
 [fortran]
 symbol = " "
+style = "bold #734F96"
 
 [fossil_branch]
 symbol = " "
 
 [gcloud]
 symbol = "󱇶 "
+style = "bold #4285F4"
 
 [gleam]
 symbol = " "
+style = "bold #FFAFF3"
 
 [git_branch]
 symbol = " "
@@ -128,21 +163,27 @@ tag_symbol = '  '
 
 [golang]
 symbol = " "
+style = "bold #00ADD8"
 
 [gradle]
 symbol = " "
+style = "bold #1BA8A6"
 
 [guix_shell]
 symbol = " "
+style = "bold #FFCC00"
 
 [haskell]
 symbol = " "
+style = "bold #8F4E8B"
 
 [haxe]
 symbol = " "
+style = "bold #EA8220"
 
 [helm]
 symbol = " "
+style = "bold #3B7EE8"
 
 [hg_branch]
 symbol = " "
@@ -152,15 +193,18 @@ ssh_symbol = " "
 
 [java]
 symbol = " "
+style = "bold #ED8B00"
 
 [jj_bookmark]
 symbol = " "
 
 [julia]
 symbol = " "
+style = "bold #9558B2"
 
 [kotlin]
 symbol = " "
+style = "bold #7F52FF"
 
 [kubernetes]
 disabled = false
@@ -168,12 +212,15 @@ disabled = false
 detect_files = ["Chart.yaml", "helmfile.yaml", "kustomization.yaml", "skaffold.yaml"]
 detect_folders = ["k8s"]
 symbol = "󱃾 "
+style = "bold #326CE5"
 
 [lua]
 symbol = " "
+style = "bold #5278FF"
 
 [maven]
 symbol = " "
+style = "bold #C71A36"
 
 [memory_usage]
 disabled = false
@@ -183,153 +230,178 @@ symbol = "󰍛 "
 
 [meson]
 symbol = "󰔷 "
+style = "bold #7C6FD6"
 
 [mojo]
 symbol = "󰈸 "
+style = "bold #FF4C1F"
 
 [nats]
 symbol = " "
+style = "bold #27AAE1"
 
 [netns]
 symbol = "󰛳 "
 
 [nim]
 symbol = " "
+style = "bold #FFE953"
 
 [nix_shell]
 symbol = " "
+style = "bold #5277C3"
 
 [nodejs]
 symbol = " "
+style = "bold #5FA04E"
 
 [ocaml]
 symbol = " "
+style = "bold #EC6813"
 
 [odin]
 symbol = "󰟢 "
+style = "bold #3882D2"
 
 [opa]
 symbol = " "
+style = "bold #7D9199"
 
 [openstack]
 symbol = " "
+style = "bold #ED1944"
 
 [os.symbols]
-AIX = " "
-AlmaLinux = " "
-Alpaquita = " "
-Alpine = " "
-ALTLinux = " "
-Amazon = " "
-Android = " "
-AOSC = " "
-Arch = " "
-Artix = " "
-Bazzite = " "
-Bluefin = " "
-CachyOS = " "
-CentOS = " "
-Debian = " "
-DragonFly = " "
-Elementary = " "
-Emscripten = " "
-EndeavourOS = " "
-Fedora = " "
-FreeBSD = " "
-Garuda = " "
-Gentoo = " "
-HardenedBSD = "󰞌 "
-Hurd = " "
-Illumos = " "
-InstantOS = " "
-Ios = "󰀷 "
-Kali = " "
-KDENeon = " "
-Linux = " "
-Mabox = " "
-Macos = " "
-Manjaro = " "
-Mariner = " "
-MidnightBSD = " "
-Mint = " "
-NetBSD = " "
-NixOS = " "
-Nobara = " "
-OpenBSD = " "
-OpenCloudOS = " "
-openEuler = " "
-openSUSE = " "
-OracleLinux = "󰺡 "
-PikaOS = " "
-Pop = " "
-Raspbian = " "
-Redhat = "󱄛 "
-RedHatEnterprise = "󱄛 "
-Redox = "󰀘 "
-RockyLinux = " "
-Solus = " "
-SUSE = " "
-Ubuntu = " "
-Ultramarine = " "
-Unknown = " "
-Uos = " "
-Void = " "
-Windows = "󰍲 "
-Zorin = " "
+AIX = "[ ](bold #0F62FE)"
+AlmaLinux = "[ ](bold #0069DA)"
+Alpaquita = "[ ](bold #5BD5EF)"
+Alpine = "[ ](bold #4592B8)"
+ALTLinux = "[ ](bold #E02424)"
+Amazon = "[ ](bold #FF9900)"
+Android = "[ ](bold #3DDC84)"
+AOSC = "[ ](bold #1772F6)"
+Arch = "[ ](bold #1793D1)"
+Artix = "[ ](bold #10A0CC)"
+Bazzite = "[ ](bold #8A5CF6)"
+Bluefin = "[ ](bold #3584E4)"
+CachyOS = "[ ](bold #00AA88)"
+CentOS = "[ ](bold #A14F8C)"
+Debian = "[ ](bold #D70A53)"
+DragonFly = "[ ](bold #E03E3E)"
+Elementary = "[ ](bold #FFFFFF)"
+Emscripten = "[ ](bold #654FF0)"
+EndeavourOS = "[ ](bold #9855DC)"
+Fedora = "[ ](bold #51A2DA)"
+FreeBSD = "[ ](bold #EE0000)"
+Garuda = "[ ](bold #8839EF)"
+Gentoo = "[ ](bold #8A76C2)"
+HardenedBSD = "[󰞌 ](bold #D92B2B)"
+Hurd = "[ ](bold #F2A900)"
+Illumos = "[ ](bold #F4BA60)"
+InstantOS = "[ ](bold #00D4FF)"
+Ios = "[󰀷 ](bold #D4D4D8)"
+Kali = "[ ](bold #367BF0)"
+KDENeon = "[ ](bold #3DC08D)"
+Linux = "[ ](bold #FFFFFF)"
+Mabox = "[ ](bold #00A88F)"
+Macos = "[ ](bold #A2AAAD)"
+Manjaro = "[ ](bold #35BFA4)"
+Mariner = "[ ](bold #286ACD)"
+MidnightBSD = "[ ](bold #5A6EE0)"
+Mint = "[ ](bold #61B64C)"
+NetBSD = "[ ](bold #F48024)"
+NixOS = "[ ](bold #5277C3)"
+Nobara = "[ ](bold #FFFFFF)"
+OpenBSD = "[ ](bold #F2CA30)"
+OpenCloudOS = "[ ](bold #006EFF)"
+openEuler = "[ ](bold #3B6BFF)"
+openSUSE = "[ ](bold #73BA25)"
+OracleLinux = "[󰺡 ](bold #F80000)"
+PikaOS = "[ ](bold #FFD23F)"
+Pop = "[ ](bold #48B9C7)"
+Raspbian = "[ ](bold #C51A4A)"
+Redhat = "[󱄛 ](bold #EE0000)"
+RedHatEnterprise = "[󱄛 ](bold #EE0000)"
+Redox = "[󰀘 ](bold #68B8C4)"
+RockyLinux = "[ ](bold #10B981)"
+Solus = "[ ](bold #5294E2)"
+SUSE = "[ ](bold #30BA78)"
+Ubuntu = "[ ](bold #E95420)"
+Ultramarine = "[ ](bold #3B66FF)"
+Unknown = "[ ](bold #9CA3AF)"
+Uos = "[ ](bold #2572ED)"
+Void = "[ ](bold #478061)"
+Windows = "[󰍲 ](bold #0078D4)"
+Zorin = "[ ](bold #15A6F0)"
 
 [package]
 symbol = "󰏗 "
 
 [perl]
 symbol = " "
+style = "bold #0073A1"
 
 [php]
 symbol = " "
+style = "bold #777BB4"
 
 [pijul_channel]
 symbol = " "
 
 [pixi]
 symbol = "󰏗 "
+style = "bold #FFD700"
 
 [pulumi]
 symbol = " "
+style = "bold #AE4EB8"
 
 [purescript]
 symbol = " "
+style = "bold #FFFFFF"
 
 [python]
 symbol = " "
+style = "bold #4B8BBE"
 
 [raku]
 symbol = "󱖊 "
+style = "bold #E12C2C"
 
 [red]
 symbol = "󱍼 "
+style = "bold #D92E2E"
 
 [rlang]
 symbol = "󰟔 "
+style = "bold #276DC3"
 
 [ruby]
 symbol = " "
+style = "bold #CC342D"
 
 [rust]
 symbol = "󱘗 "
+style = "bold #D34516"
 
 [scala]
 symbol = " "
+style = "bold #DC322F"
 
 [shlvl]
 symbol = "󰹍 "
 
 [singularity]
 symbol = " "
+style = "bold #00A651"
 
 [solidity]
 symbol = " "
+style = "bold #AA9CFF"
 
 [spack]
 symbol = " "
+style = "bold #3B72D9"
 
 [status]
 disabled = false
@@ -344,24 +416,31 @@ symbol = " "
 
 [swift]
 symbol = " "
+style = "bold #F05138"
 
 [terraform]
 symbol = " "
+style = "bold #844FBA"
 
 [vlang]
 symbol = " "
+style = "bold #5D87BF"
 
 [typst]
 symbol = " "
+style = "bold #0093A7"
 
 [vagrant]
 symbol = " "
+style = "bold #1868F2"
 
 [xmake]
 symbol = " "
+style = "bold #22A079"
 
 [zig]
 symbol = " "
+style = "bold #F7A41D"
 
 [[battery.display]]
 threshold = 20

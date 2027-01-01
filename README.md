@@ -10,7 +10,7 @@ Neovim config built on [LazyVim](https://github.com/LazyVim/LazyVim). Adds a uni
 
 ### `home/`
 
-Shell and terminal setup: `.zshrc` (oh-my-zsh + starship), `.config/starship.toml`, `.p10k.zsh.old` (previous powerlevel10k prompt, unused), `.vimrc`, and a Dockerfile that builds an Ubuntu dev container with zsh, uv, Rust, Node, bun, and SDKMAN.
+Shell and terminal setup: `.zshrc` (oh-my-zsh + starship), `Microsoft.PowerShell_profile.ps1` (Windows PowerShell with starship `pwsh` profile and `PSFzf`), `.config/starship.toml`, `.p10k.zsh.old` (previous powerlevel10k prompt, unused), `.vimrc`, and a Dockerfile that builds an Ubuntu dev container with zsh, uv, Rust, Node, bun, and SDKMAN.
 
 ### `csgo/`
 
@@ -30,6 +30,8 @@ nvim
 ```
 
 For `cedit`, put it on your `PATH` or call it directly.
+
+For Windows PowerShell, copy `home/.config/starship.toml` to `$HOME\.config\starship.toml` and `home/Microsoft.PowerShell_profile.ps1` to `$PROFILE` (after installing `Starship.Starship` and `junegunn.fzf` via `winget`, plus `Install-Module -Name PSFzf -Scope CurrentUser`).
 
 ## License
 
