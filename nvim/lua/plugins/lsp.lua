@@ -1,3 +1,8 @@
+local function django_root(bufnr, on_dir)
+  local root = vim.fs.root(bufnr, "manage.py")
+  if root then on_dir(root) end
+end
+
 return {
   {
     "neovim/nvim-lspconfig",
@@ -22,24 +27,34 @@ return {
           -- Set custom root markers if needed (defaults to pyrefly.toml, pyproject.toml, .git, etc.)
         },
 
-        -- rust-analyzer returns at most 128 workspace symbols, in name order: at depth 3/4 of the symbol
-        -- search (<leader>sS, alt-s) common names like `new` lost most exact matches to that cut.
-        rust_analyzer = {
-          settings = { ["rust-analyzer"] = { workspace = { symbol = { search = { limit = 4096 } } } } },
-        },
-
-        -- Django language server: only attach inside a Django project (a root with manage.py).
+        -- Django language servers: only attach inside a Django project (a root with manage.py).
         -- Not calling on_dir() means the server does not start for this buffer.
         djls = {
-          root_dir = function(bufnr, on_dir)
-            local root = vim.fs.root(bufnr, "manage.py")
-            if root then on_dir(root) end
-          end,
+          root_dir = django_root,
           -- djls returns empty/invalid-request for document symbols, which blanks the Trouble
           -- structure sidebar; leave symbols to pyrefly.
           on_attach = function(client)
             client.server_capabilities.documentSymbolProvider = false
           end,
+        },
+        djlsp = {
+          root_dir = django_root,
+        },
+      },
+    },
+  },
+
+  -- rust-analyzer returns at most 128 workspace symbols, in name order: at depth 3/4 of the symbol
+  -- search (<leader>sS, alt-s) common names like `new` lost most exact matches to that cut.
+  -- LazyVim's lang.rust disables lspconfig's rust_analyzer, so configure it through rustaceanvim.
+  {
+    "mrcjkb/rustaceanvim",
+    opts = {
+      server = {
+        default_settings = {
+          ["rust-analyzer"] = {
+            workspace = { symbol = { search = { limit = 4096 } } },
+          },
         },
       },
     },
@@ -58,4 +73,7 @@ return {
       -- opts.automatic_installation = false
     end,
   },
+
+  -- Treesitter parser for Gradle Groovy DSL (build.gradle / settings.gradle).
+  { "nvim-treesitter/nvim-treesitter", opts = { ensure_installed = { "groovy" } } },
 }

@@ -244,7 +244,7 @@ end
 
 -- rust-analyzer: `#` asks for every symbol kind (default: types only), `*` searches dependencies instead of the workspace.
 local function server_queries(client, query, depth)
-  if client.name ~= "rust_analyzer" then return { query } end
+  if client.name ~= "rust-analyzer" and client.name ~= "rust_analyzer" then return { query } end
   return depth >= 3 and { query .. "#", query .. "#*" } or { query .. "#" }
 end
 
@@ -462,7 +462,7 @@ local function raw_locations(result)
   return out
 end
 
--- Dependency sources are not open in the workspace; rust-glancer only answers for attached files.
+-- Dependency sources are not open in the workspace; ensure the client is attached before querying.
 local function attach(fname, client)
   local buf = vim.fn.bufadd(fname)
   if not vim.api.nvim_buf_is_loaded(buf) then vim.fn.bufload(buf) end
@@ -550,7 +550,8 @@ function M.locations(kind, opts)
     if win then win:update_main_title(title(kind.label, Deps.describe(d, p, p.settings))) end
   end
   vim.fn.writefile(entries[depth], content)
-  FzfLua.fzf_exec("cat " .. vim.fn.shellescape(content), {
+  local read_cmd = vim.fn.executable("cat") == 1 and "cat" or "type"
+  FzfLua.fzf_exec(read_cmd .. " " .. vim.fn.shellescape(content), {
     prompt = kind.label .. "> ",
     query = opts.query,
     headers = false,
